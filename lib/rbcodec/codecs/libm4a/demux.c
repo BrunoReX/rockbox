@@ -60,6 +60,9 @@ typedef struct
     /* and of the others, as many as there is room for */
     uint32_t other_first[OTHER_TRACKS_MAX], other_last[OTHER_TRACKS_MAX];
     int num_other;
+#ifdef HAVE_MP4_FRAGMENTS
+    uint32_t track_id, timescale;       /* of the track being read */
+#endif
 } qtmovie_t;
 
 
@@ -379,6 +382,11 @@ static bool read_chunk_stsz(qtmovie_t *qtmovie, size_t chunk_len)
 
     numsizes = stream_read_uint32(qtmovie->stream);
     size_remaining -= 4;
+#ifdef HAVE_MP4_FRAGMENTS
+    /* Frames that are not there would hold up those in the fragments. */
+    if (numsizes > size_remaining / 4)
+        numsizes = size_remaining / 4;
+#endif
 
     /* The sizes are not kept: build_seek_index() reads them from here. */
     qtmovie->res->num_sample_byte_sizes = numsizes;
@@ -1377,6 +1385,11 @@ static bool read_chunk_minf(qtmovie_t *qtmovie, size_t chunk_len)
     stream_skip(qtmovie->stream, 16 - 8);
     size_remaining -= 16;
 
+#ifdef HAVE_MP4_FRAGMENTS
+    qtmovie->res->frag.track_id = qtmovie->track_id;
+    qtmovie->res->frag.timescale = qtmovie->timescale;
+#endif
+
     while (size_remaining)
     {
         size_t sub_chunk_len;
@@ -1412,6 +1425,65 @@ static bool read_chunk_minf(qtmovie_t *qtmovie, size_t chunk_len)
     return true;
 }
 
+#ifdef HAVE_MP4_FRAGMENTS
+/* A tkhd or mdhd: the track's ID or its timescale, which is in both after
+ * two times of 4 or 8 bytes. */
+static uint32_t read_chunk_tkhd(qtmovie_t *qtmovie, size_t chunk_len)
+{
+    size_t size_remaining = chunk_len - 8;
+    uint32_t value = 0;
+
+    if (chunk_len >= 8 + 24)
+    {
+        size_t times = stream_read_uint32(qtmovie->stream) >> 24 ? 16 : 8;
+
+        stream_skip(qtmovie->stream, times);
+        value = stream_read_uint32(qtmovie->stream);
+        size_remaining -= 4 + times + 4;
+    }
+    stream_skip(qtmovie->stream, size_remaining);
+    return value;
+}
+
+/* 'mvex': there are fragments, and what frames in them are like unless they
+ * say otherwise. */
+static void read_chunk_mvex(qtmovie_t *qtmovie, size_t chunk_len)
+{
+    m4a_fragments_t *frag = &qtmovie->res->frag;
+    size_t size_remaining = chunk_len - 8;
+
+    frag->present = true;
+    while (size_remaining >= 8)
+    {
+        uint32_t sub_chunk_len = stream_read_uint32(qtmovie->stream);
+        fourcc_t sub_chunk_id = stream_read_uint32(qtmovie->stream);
+
+        size_remaining -= 8;
+        if (sub_chunk_len < 8 || sub_chunk_len - 8 > size_remaining)
+            break;
+        sub_chunk_len -= 8;
+        size_remaining -= sub_chunk_len;
+        if (sub_chunk_id == MAKEFOURCC('t','r','e','x') && sub_chunk_len >= 20)
+        {
+            uint32_t id;
+
+            stream_skip(qtmovie->stream, 4);    /* version + flags */
+            id = stream_read_uint32(qtmovie->stream);
+            stream_skip(qtmovie->stream, 4);    /* sample description */
+            if (id == frag->track_id || !frag->track_id)
+            {
+                frag->trex_duration = stream_read_uint32(qtmovie->stream);
+                frag->trex_size = stream_read_uint32(qtmovie->stream);
+                sub_chunk_len -= 8;
+            }
+            sub_chunk_len -= 12;
+        }
+        stream_skip(qtmovie->stream, sub_chunk_len);
+    }
+    stream_skip(qtmovie->stream, size_remaining);
+}
+#endif
+
 static bool read_chunk_mdia(qtmovie_t *qtmovie, size_t chunk_len)
 {
     size_t size_remaining = chunk_len - 8;
@@ -1438,6 +1510,11 @@ static bool read_chunk_mdia(qtmovie_t *qtmovie, size_t chunk_len)
                return false;
             }
             break;
+#ifdef HAVE_MP4_FRAGMENTS
+        case MAKEFOURCC('m','d','h','d'):
+            qtmovie->timescale = read_chunk_tkhd(qtmovie, sub_chunk_len);
+            break;
+#endif
         default:
             /*DEBUGF("(mdia) unknown chunk id: %c%c%c%c\n",
                    SPLITFOURCC(sub_chunk_id));*/
@@ -1477,6 +1554,11 @@ static bool read_chunk_trak(qtmovie_t *qtmovie, size_t chunk_len)
                return false;
             }
             break;
+#ifdef HAVE_MP4_FRAGMENTS
+        case MAKEFOURCC('t','k','h','d'):
+            qtmovie->track_id = read_chunk_tkhd(qtmovie, sub_chunk_len);
+            break;
+#endif
         default:
             /*DEBUGF("(trak) unknown chunk id: %c%c%c%c\n",
                     SPLITFOURCC(sub_chunk_id));*/
@@ -1516,6 +1598,11 @@ static bool read_chunk_moov(qtmovie_t *qtmovie, size_t chunk_len)
                return false;
             }
             break;
+#ifdef HAVE_MP4_FRAGMENTS
+        case MAKEFOURCC('m','v','e','x'):
+            read_chunk_mvex(qtmovie, sub_chunk_len);
+            break;
+#endif
         default:
             /*DEBUGF("(moov) unknown chunk id: %c%c%c%c\n",
                     SPLITFOURCC(sub_chunk_id));*/
@@ -1601,6 +1688,17 @@ int qtmovie_read(stream_t *file, demux_res_t *demux_res)
             if (!read_chunk_moov(&qtmovie, chunk_len)) {
                return 0;
             }
+#ifdef HAVE_MP4_FRAGMENTS
+            if (demux_res->frag.present)
+            {
+                const uint32_t moov_end = stream_tell(qtmovie.stream);
+
+                /* m4a_check_sample_offset() has where the first frame is */
+                if (m4a_fragments_init(demux_res, file, moov_end))
+                    return demux_res->format != 0;
+                stream_seek(qtmovie.stream, moov_end);
+            }
+#endif
             break;
         case MAKEFOURCC('m','d','a','t'):
             /* There can be empty mdats before the real one. If so, skip them */

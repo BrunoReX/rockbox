@@ -122,6 +122,12 @@ int m4a_check_sample_offset(demux_res_t *demux_res, uint32_t frame, uint32_t *st
 {
     uint32_t i;
 
+#ifdef HAVE_MP4_FRAGMENTS
+    if (demux_res->frag.present && frame >= demux_res->num_sample_byte_sizes)
+        return frame == demux_res->frag.run_frame ?
+               (int)demux_res->frag.run_offset : -1;
+#endif
+
     /* lookup_table[] may not be of the whole file: see demux.c */
     if (frame >= demux_res->lookup_end || frame < demux_res->lookup_first)
     {
@@ -209,6 +215,12 @@ unsigned int m4a_seek(demux_res_t* demux_res, stream_t* stream,
     uint32_t offset;
     uint64_t sound_sample_i;
     time_to_sample_t *tts_tab = demux_res->time_to_sample;
+
+#ifdef HAVE_MP4_FRAGMENTS
+    if (m4a_fragments_seek(demux_res, stream, sound_sample_loc,
+                           sound_samples_done, current_sample, &i))
+        return i;
+#endif
 
     /* First check we have the required metadata - we should always have it. */
     if (!demux_res->num_time_to_samples || !demux_res->num_sample_byte_sizes ||
@@ -376,6 +388,12 @@ unsigned int m4a_seek_raw(demux_res_t* demux_res, stream_t* stream,
     uint32_t time_dur;
     uint32_t time_cnt;
     uint32_t new_pos;
+
+#ifdef HAVE_MP4_FRAGMENTS
+    if (m4a_fragments_seek_raw(demux_res, stream, file_loc,
+                               sound_samples_done, current_sample, &i))
+        return i;
+#endif
 
     /* We know the desired byte offset, search for the frame right before
      * it that the seek index has.  Return it as chunk_sample. */
