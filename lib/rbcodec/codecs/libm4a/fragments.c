@@ -62,7 +62,7 @@ static const unsigned char *peek(stream_t *stream, uint32_t pos, size_t n)
     size_t got;
     const unsigned char *p;
 
-    if (pos >= stream->ci->filesize || !stream->ci->seek_buffer(pos))
+    if (pos >= (uint32_t)stream->ci->filesize || !stream->ci->seek_buffer(pos))
         return NULL;
     p = stream->ci->request_buffer(&got, n);
     return p && got >= n ? p : NULL;
@@ -618,7 +618,7 @@ bool m4a_more_frames(demux_res_t *res, stream_t *stream, uint32_t frame)
     f->last_frame = frame;
     f->last_pos = pos;
     if (frame < f->run_end &&
-        (frame == f->run_frame || (!stuck && pos < stream->ci->filesize)))
+        (frame == f->run_frame || (!stuck && pos < (uint32_t)stream->ci->filesize)))
         return true;
     return load_run(res, stream, frame);
 }
@@ -685,7 +685,7 @@ static unsigned int seek_to(demux_res_t *res, stream_t *stream,
 bool m4a_fragments_seek(demux_res_t *res, stream_t *stream,
                         uint64_t sound_sample_loc,
                         uint64_t *sound_samples_done,
-                        uint32_t *current_sample, unsigned int *ret)
+                        uint32_t *current_sample, uint32_t *ret)
 {
     m4a_fragments_t *f = &res->frag;
     uint64_t target;
@@ -706,7 +706,7 @@ bool m4a_fragments_seek(demux_res_t *res, stream_t *stream,
 /* m4a_seek_raw(), the same. */
 bool m4a_fragments_seek_raw(demux_res_t *res, stream_t *stream,
                             uint32_t file_loc, uint64_t *sound_samples_done,
-                            uint32_t *current_sample, unsigned int *ret)
+                            uint32_t *current_sample, uint32_t *ret)
 {
     m4a_fragments_t *f = &res->frag;
 

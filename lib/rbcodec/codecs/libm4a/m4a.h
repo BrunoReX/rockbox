@@ -238,10 +238,10 @@ void m4a_fragments_rewind(demux_res_t *res);
 bool m4a_fragments_seek(demux_res_t *res, stream_t *stream,
                         uint64_t sound_sample_loc,
                         uint64_t *sound_samples_done,
-                        uint32_t *current_sample, unsigned int *ret);
+                        uint32_t *current_sample, uint32_t *ret);
 bool m4a_fragments_seek_raw(demux_res_t *res, stream_t *stream,
                             uint32_t file_loc, uint64_t *sound_samples_done,
-                            uint32_t *current_sample, unsigned int *ret);
+                            uint32_t *current_sample, uint32_t *ret);
 #else
 #define m4a_more_frames(res, stream, frame) \
     ((frame) < (res)->num_sample_byte_sizes)
