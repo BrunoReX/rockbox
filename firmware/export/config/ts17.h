@@ -60,6 +60,9 @@
  * cache returns its size, not 0 (a 512 byte playlist opened empty) */
 #define FILE_CACHED_SECTOR_COUNTS
 #define HAVE_FAT_REPAIRS        /* faults of the common FAT code (fat.c) */
+/* metadata/mp4.c, libm4a: play fragmented MP4 (DASH and HLS downloads),
+ * whose frame tables are spread through the file */
+#define HAVE_MP4_FRAGMENTS
 /* fat.c: a seek takes the disk cache once for each sector of the FAT */
 #define HAVE_FAT_CHAIN_RUNS
 #define HAVE_PLUGIN_REPAIRS     /* faults of the common plugins */
