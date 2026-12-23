@@ -334,6 +334,9 @@
 /* metadata/ogg.c: find the last page backwards from the end; upstream reads
  * the last 64 kB a sector at a time, ~600 ms per Ogg track start */
 #define OGG_METADATA_SCAN_BACK
+/* metadata/mp4.c, libm4a: play fragmented MP4 (DASH and HLS downloads),
+ * whose frame tables are spread through the file */
+#define HAVE_MP4_FRAGMENTS
 /* libtremor/sharedbook.c: codebook setup in the arena (1.5 KB of the Vorbis
  * heap): from XIP flash it took ~1.7 s of every Vorbis start */
 #define VORBIS_BOOK_INIT_ICODE
