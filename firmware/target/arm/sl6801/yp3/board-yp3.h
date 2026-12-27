@@ -29,8 +29,8 @@ enum yp3_board {
 };
 
 /* yp3_board_is_known(): whether a known stock build names the board (not
- * a pick or a measurement, which may be wrong); only then does it charge
- * at its own current. */
+ * a pick or a measurement, which may be wrong) and its cell is no unknown
+ * one; only then does it charge at its own current. */
 #if defined(YP3_VARIANT_A) || defined(YP3_VARIANT_S)
 static inline enum yp3_board yp3_board(void)
 {

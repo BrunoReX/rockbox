@@ -634,7 +634,11 @@ static void controller_config(void)
 /* Not listed: 0x178418, a later YP3 build that has also been found on a
  * YP3-A (the table keeps the length of the stock last installed): it is
  * measured. */
-static const struct { uint32_t len; enum yp3_board board; } stock_firm[] = {
+static const struct stock_firm {
+    uint32_t len;
+    enum yp3_board board;
+    bool cell_unknown;      /* charges as a board no stock build names */
+} stock_firm[] = {
     { 0x192b18u, YP3_BOARD_YP3 },
     { 0x192570u, YP3_BOARD_YP3 },      /* the Genai GN-408's stock */
     { 0x194880u, YP3_BOARD_YP3 },      /* 2.0.46, with a 0x500 boot header (below) */
@@ -643,8 +647,12 @@ static const struct { uint32_t len; enum yp3_board board; } stock_firm[] = {
     { 0x1713a8u, YP3_BOARD_YP3S },     /* a third YP3-S stock build */
     { 0x1b9550u, YP3_BOARD_YP3A },
     { 0x1b1a00u, YP3_BOARD_YP3A },     /* a YP3-A board in a YP3-S case */
+    { 0x1b1b28u, YP3_BOARD_YP3A, true },   /* with micro-USB; its ladder idles
+                                            * at 0xd87, below a YP3's */
+    { 0x1b1d40u, YP3_BOARD_YP3A, true },   /* rockbox issue 56's */
     { 0x17b6f8u, YP3_BOARD_YP3V },
     { 0x192868u, YP3_BOARD_YP3C },     /* rockbox issue 60's (F-0317) */
+    { 0x194b40u, YP3_BOARD_YP3C, true },   /* a second YP3-C stock build */
 };
 
 /* Then, for a table not listed, the boot loader's header word at flash 0x1c
@@ -653,18 +661,18 @@ static const struct { uint32_t len; enum yp3_board board; } stock_firm[] = {
 #define BOOT_HEADER_1C      (*(const volatile uint32_t *)0xc0001cu) /* XIP */
 #define BOOT_HEADER_1C_YP3V 0x500u
 
-/* The board stock_firm[] lists for the table's FIRM length (*LEN, 0
- * without a FIRM entry), or -1. */
-static int listed_board(uint32_t *len)
+/* stock_firm[]'s entry for the table's FIRM length (*LEN, 0 without a FIRM
+ * entry), or NULL. */
+static const struct stock_firm *listed_stock(uint32_t *len)
 {
     *len = 0;
     if (STOCK_FIRM_ENTRY[0] == STOCK_FIRM_TAG && STOCK_FIRM_ENTRY[1] == 0xe000u) {
         *len = STOCK_FIRM_ENTRY[2];
         for (unsigned i = 0; i < sizeof stock_firm / sizeof stock_firm[0]; i++)
             if (stock_firm[i].len == *len)
-                return stock_firm[i].board;
+                return &stock_firm[i];
     }
-    return -1;
+    return NULL;
 }
 
 /* The board flag an installer (rockslop) writes when the stock firmware
@@ -733,7 +741,7 @@ static int board_flag(uint32_t len, struct yp3_board_flag *f)
  * boot loader. A known stock build names the board when the list does
  * (the flag agreeing) or the flag was written from one; any other board
  * may be another model, so it charges at the family's lowest current
- * (power-yp3.c). */
+ * (power-yp3.c), as does one listed as cell_unknown, whatever its flag. */
 static int flash_board = -1;
 static uint32_t flash_len;
 static bool flash_flag;
@@ -744,7 +752,8 @@ bool yp3_board_known;
 static void board_from_flash(void)
 {
     struct yp3_board_flag f;
-    int listed = listed_board(&flash_len);
+    const struct stock_firm *stock = listed_stock(&flash_len);
+    int listed = stock ? (int)stock->board : -1;
     int flag = board_flag(flash_len, &f);
 
     if (f.ignored && strcmp(f.ignored, "none"))
@@ -756,6 +765,8 @@ static void board_from_flash(void)
     board_source = flash_flag ? YP3_SOURCE_FLAG : YP3_SOURCE_STOCK;
     yp3_board_known = flash_flag ? flash_how == BOARD_FLAG_HOW_STOCK || flag == listed
                                  : listed >= 0;
+    if (stock && stock->cell_unknown)
+        yp3_board_known = false;
     if (flash_board < 0) {
         board_source = YP3_SOURCE_MEASURED;
         if (BOOT_HEADER_1C == BOOT_HEADER_1C_YP3V) {
@@ -770,7 +781,8 @@ static void board_from_flash(void)
 void yp3_board_info(struct yp3_board_info *info)
 {
     info->source = board_source;
-    info->listed = listed_board(&info->table_len);
+    const struct stock_firm *stock = listed_stock(&info->table_len);
+    info->listed = stock ? (int)stock->board : -1;
     board_flag(info->table_len, &info->flag);
 }
 
