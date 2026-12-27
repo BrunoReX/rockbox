@@ -331,6 +331,9 @@
  * (a cover) by the Ogg page headers. Read through, a 100 KB cover kept Opus
  * silent for 15 s */
 #define OGG_SKIP_LARGE_COMMENTS
+/* opus.c: the page buffers take all of the codec's memory: pages of 1 s, as
+ * ffmpeg writes them, just fit at 192 kbps, and a larger one is skipped */
+#define OGG_READ_TO_FIT
 /* metadata/ogg.c: find the last page backwards from the end; upstream reads
  * the last 64 kB a sector at a time, ~600 ms per Ogg track start */
 #define OGG_METADATA_SCAN_BACK

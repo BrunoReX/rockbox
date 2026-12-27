@@ -72,9 +72,15 @@ extern char *global_stack;
    skipped (get_more_data()), and larger packets dropped (make_room()). */
 #define OGG_MAX_PAGE    (27 + 255 + 255*255)
 #define OPUS_MAX_PACKET 61440
-#define SMALL_PACKET    4096
 #define MIN_PAGE        8192
 #define SMALL_CHUNK     (4*1024)
+#ifdef OGG_READ_TO_FIT
+#define SMALL_PACKET    2048    /* 60 ms at 270 kbps */
+#define PAGE_STEP       256
+#else
+#define SMALL_PACKET    4096
+#define PAGE_STEP       1024
+#endif
 
 static long read_size;          /* bytes read at a time */
 
@@ -85,15 +91,23 @@ static int get_more_data(ogg_sync_state *oy)
 
     /* If what is left of the page leaves no room for another read, the
        page is larger than the sync buffer takes: skip it */
-    if (oy->fill - oy->returned + read_size > oy->storage) {
+#ifdef OGG_READ_TO_FIT
+    /* the last read of a page takes what still fits */
+    long size = MIN(read_size, oy->storage - (oy->fill - oy->returned));
+    if (size <= 0) {
+        size = read_size;
+#else
+    const long size = read_size;
+    if (oy->fill - oy->returned + size > oy->storage) {
+#endif
         LOGF("Page too large, skipped");
         ogg_sync_reset(oy);
     }
 
-    buffer = (char *)ogg_sync_buffer(oy, read_size);
+    buffer = (char *)ogg_sync_buffer(oy, size);
     if (buffer == NULL)
         return -1;
-    bytes = ci->read_filebuf(buffer, read_size);
+    bytes = ci->read_filebuf(buffer, size);
     ogg_sync_wrote(oy,bytes);
 
     return bytes;
@@ -124,7 +138,11 @@ static bool alloc_ogg_buffers(ogg_sync_state *oy, ogg_stream_state *os,
 {
     long lacing = packet/255 + 255 + 2;
 
+#ifdef OGG_READ_TO_FIT
+    oy->storage = MAX(page, read_size);
+#else
     oy->storage = page - 1 + read_size;
+#endif
     oy->data = _ogg_malloc(oy->storage);
     os->body_storage = packet + page;
     os->body_data = _ogg_malloc(os->body_storage);
@@ -532,7 +550,7 @@ enum codec_status codec_run(void)
         if (packet > SMALL_PACKET)
             packet = MAX(packet - 4096, SMALL_PACKET);
         else if (page > MIN_PAGE)
-            page -= 1024;
+            page -= PAGE_STEP;
         else {
             LOGF("Not enough memory");
             goto done;
