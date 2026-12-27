@@ -194,6 +194,8 @@
 #define HAVE_FAT16SUPPORT
 #define HAVE_PLUGIN_REPAIRS     /* faults of the common plugins */
 #define HAVE_FAT_REPAIRS        /* faults of the common FAT code (fat.c) */
+/* fat.c: a seek takes the disk cache once for each sector of the FAT */
+#define HAVE_FAT_CHAIN_RUNS
 #define HAVE_SEMAPHORE_OBJECTS
 #define INCLUDE_TIMEOUT_API
 #ifdef YP3_DEV

@@ -1072,6 +1072,38 @@ static long get_next_cluster32(struct bpb *fat_bpb, long startcluster)
     return next;
 }
 
+#ifdef HAVE_FAT_CHAIN_RUNS
+/* Follow a chain for as long as it stays in one sector of the FAT, *count
+ * links at most, which are taken off *count.  One link at a time, two threads
+ * that each seek in a long file change places at every one. */
+static long follow_chain32(struct bpb *fat_bpb, long startcluster, long *count)
+{
+    unsigned long entry = startcluster;
+    const unsigned long sector = entry / CLUSTERS_PER_FAT_SECTOR;
+
+    dc_lock_cache();
+
+    const uint32_t *sec = cache_sector(fat_bpb, sector + fat_bpb->fatrgnstart);
+    if (!sec)
+    {
+        dc_unlock_cache();
+        DEBUGF("%s: Could not cache sector %lu\n", __func__, sector);
+        return -1;
+    }
+
+    do
+    {
+        entry = letoh32(sec[entry % CLUSTERS_PER_FAT_SECTOR]) & 0x0fffffff;
+        if (entry >= FAT_EOF_MARK)
+            entry = 0;
+    }
+    while (--*count > 0 && entry && entry / CLUSTERS_PER_FAT_SECTOR == sector);
+
+    dc_unlock_cache();
+    return entry;
+}
+#endif
+
 static long find_free_cluster32(struct bpb *fat_bpb, long startcluster)
 {
     unsigned long entry = startcluster;
@@ -2827,6 +2859,23 @@ int fat_seek(struct fat_filestr *filestr, unsigned long seeksector)
             cluster = filestr->lastcluster;
             numclusters -= filestr->clusternum;
         }
+
+#ifdef HAVE_FAT_CHAIN_RUNS
+#ifdef HAVE_FAT16SUPPORT
+        if (!fat_bpb->is_fat16)
+#endif
+        while (numclusters > 0)
+        {
+            cluster = follow_chain32(fat_bpb, cluster, &numclusters);
+
+            if (cluster <= 0)
+            {
+                DEBUGF("Seeking beyond the end of the file! "
+                       "(sector %lu)\n", seeksector);
+                FAT_ERROR(cluster ? -2 : FAT_SEEK_EOF);
+            }
+        }
+#endif
 
         for (long i = 0; i < numclusters; i++)
         {

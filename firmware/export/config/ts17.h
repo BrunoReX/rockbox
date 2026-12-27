@@ -60,6 +60,8 @@
  * cache returns its size, not 0 (a 512 byte playlist opened empty) */
 #define FILE_CACHED_SECTOR_COUNTS
 #define HAVE_FAT_REPAIRS        /* faults of the common FAT code (fat.c) */
+/* fat.c: a seek takes the disk cache once for each sector of the FAT */
+#define HAVE_FAT_CHAIN_RUNS
 #define HAVE_PLUGIN_REPAIRS     /* faults of the common plugins */
 /* lib/ogg_skip.c: Opus, Speex and Vorbis step over comments of more than a page
  * (a cover) by the Ogg page headers. Read through, a 100 KB cover kept Opus
