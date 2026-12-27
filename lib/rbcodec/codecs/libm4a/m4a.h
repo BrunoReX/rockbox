@@ -137,12 +137,18 @@ typedef struct
 
     /* If there was not room for all of them, lookup_table[] has those for
      * frames lookup_first up to lookup_end, with room for lookup_room, and
-     * is filled again from the file when playback leaves them: see
-     * m4a_lookup_refill().  lookup_next is where they stopped. */
+     * is filled again from the file when playback leaves them, or a seek
+     * in an index of chunks does: see m4a_lookup_refill().  lookup_next is
+     * where they stopped. */
     uint32_t lookup_first;
     uint32_t lookup_end;
     uint32_t lookup_room;
     chunk_place_t lookup_next;
+#ifdef HAVE_MP4_LONG_FILES
+    /* Chunks do not all follow straight on from the one before.  Without
+     * gaps playback does not need the table. */
+    bool lookup_gaps;
+#endif
     stream_t *stream;
 
     time_to_sample_t *time_to_sample;
@@ -214,6 +220,11 @@ unsigned int m4a_seek_raw (demux_res_t* demux_res, stream_t* stream,
 int m4a_check_sample_offset(demux_res_t *demux_res, uint32_t frame, uint32_t *start);
 void m4a_lookup_refill(demux_res_t *demux_res, stream_t *stream,
                        uint32_t frame);
+#ifdef HAVE_MP4_LONG_FILES
+bool m4a_lookup_fill(demux_res_t *res, stream_t *stream, uint32_t frame);
+uint32_t m4a_chunk_frame(demux_res_t *res, stream_t *stream,
+                         uint32_t file_loc);
+#endif
 
 /* The duration of the last frame in the tables: frame_samples if the table
  * of them did not fit in memory. */

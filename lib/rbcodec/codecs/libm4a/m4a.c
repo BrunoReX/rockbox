@@ -131,6 +131,10 @@ int m4a_check_sample_offset(demux_res_t *demux_res, uint32_t frame, uint32_t *st
     /* lookup_table[] may not be of the whole file: see demux.c */
     if (frame >= demux_res->lookup_end || frame < demux_res->lookup_first)
     {
+#ifdef HAVE_MP4_LONG_FILES
+        if (demux_res->lookup_step && !demux_res->lookup_gaps)
+            return -1;
+#endif
         m4a_lookup_refill(demux_res, demux_res->stream, frame);
         *start = 0;
     }
@@ -144,6 +148,11 @@ int m4a_check_sample_offset(demux_res_t *demux_res, uint32_t frame, uint32_t *st
         if (demux_res->lookup_table[i].sample == frame)
         {
             *start = i;
+#ifdef HAVE_MP4_LONG_FILES
+            if (frame && demux_res->lookup_table[i].offset !=
+                demux_res->stream->ci->curpos)
+                demux_res->lookup_gaps = true;
+#endif
             return demux_res->lookup_table[i].offset;
         }
     }
@@ -160,7 +169,11 @@ static inline void read_time_to_sample_entry(stream_t* stream, uint32_t* time_cn
 /* A seek that would land within this many seconds of where it was asked
  * to go does not read frame sizes to do better: going to them and back can
  * cost two refills of the playback buffer. */
+#ifdef HAVE_MP4_LONG_FILES
+#define SEEK_NEAR_ENOUGH 0      /* books are long: go to the frame */
+#else
 #define SEEK_NEAR_ENOUGH 3
+#endif
 
 /* Go through the sizes of up to n frames from frame first, which are in
  * the file, stopping at the frame that ends after byte limit of them.
@@ -225,7 +238,11 @@ unsigned int m4a_seek(demux_res_t* demux_res, stream_t* stream,
     /* First check we have the required metadata - we should always have it. */
     if (!demux_res->num_time_to_samples || !demux_res->num_sample_byte_sizes ||
         (!demux_res->num_seek_offsets && !demux_res->lookup_step) ||
+#ifdef HAVE_MP4_LONG_FILES
+        !demux_res->lookup_room)
+#else
         !demux_res->num_lookup_table)
+#endif
     {
         return 0;
     }
@@ -279,9 +296,21 @@ unsigned int m4a_seek(demux_res_t* demux_res, stream_t* stream,
         /* An index of chunks: the last of them that does not start after
          * 'sample_i'. */
         sample_offset_t *tab = demux_res->lookup_table;
-        uint32_t above = demux_res->num_lookup_table;
-        uint32_t ahead, sum;
+        uint32_t above, ahead, sum;
 
+#ifdef HAVE_MP4_LONG_FILES
+        if (sample_i < demux_res->lookup_first ||
+            sample_i >= demux_res->lookup_end || !demux_res->num_lookup_table)
+        {
+            const uint32_t resume_at = stream->ci->curpos;
+            if (!m4a_lookup_fill(demux_res, stream, sample_i))
+            {
+                stream->ci->seek_buffer(resume_at);
+                return 0;
+            }
+        }
+#endif
+        above = demux_res->num_lookup_table;
         chunk = 0;
         while (above - chunk > 1)
         {
@@ -411,6 +440,20 @@ unsigned int m4a_seek_raw(demux_res_t* demux_res, stream_t* stream,
     }
     else if (demux_res->lookup_step && demux_res->num_lookup_table)
     {
+#ifdef HAVE_MP4_LONG_FILES
+        const uint32_t last = demux_res->num_lookup_table - 1;
+
+        if ((demux_res->lookup_first &&
+             file_loc < demux_res->lookup_table[0].offset) ||
+            (demux_res->lookup_end != 0xffffffff &&
+             file_loc >= demux_res->lookup_table[last].offset))
+        {
+            const uint32_t frame = m4a_chunk_frame(demux_res, stream,
+                                                   file_loc);
+            if (!m4a_lookup_fill(demux_res, stream, frame))
+                return 0;
+        }
+#endif
         /* An index of chunks: the same, with the chunks it has. */
         for (i = 1; i < demux_res->num_lookup_table; ++i)
         {

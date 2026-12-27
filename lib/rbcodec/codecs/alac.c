@@ -131,8 +131,9 @@ enum codec_status codec_run(void)
         }
 
 #ifdef HAVE_MP4_FRAGMENTS
-        if (demux_res.frag.present) {
-            /* each run of frames is somewhere else */
+        {
+            /* chapter titles or a picture can be between two chunks, and
+             * each run of frames in the fragments is somewhere else */
             int offset = m4a_check_sample_offset(&demux_res, i,
                                                  &lookup_table_idx);
             if (offset > 0 && offset != ci->curpos)

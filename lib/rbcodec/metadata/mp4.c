@@ -682,11 +682,57 @@ struct mp4_tracks {
     uint32_t audio_id, audio_timescale;     /* the audio track's */
     uint32_t frame_duration;        /* its default */
 #endif
+#ifdef HAVE_MP4_LONG_FILES
+    uint32_t track_duration;        /* of the track being read, or 0 */
+#endif
 };
 
 #ifdef HAVE_MP4_FRAGMENTS
 static uint32_t read_uint32be_at(int fd, off_t pos);
 static uint64_t read_mp4_duration(int fd, off_t pos);
+#endif
+
+#ifdef HAVE_MP4_LONG_FILES
+/* The number of samples from the table of how long the frames are.  In place
+ * of the most of a table with more than this many entries, which has rounded
+ * times rather than frames that differ, the track's duration does. */
+#define MP4_DURATIONS_MAX 4096
+/* Not inlined, to have its stack only while it runs. */
+static void NO_INLINE read_mp4_durations(int fd, struct mp3entry *id3,
+                                         uint32_t entries, uint32_t duration)
+{
+    uint32_t buf[64][2];
+    const bool part = entries > MP4_DURATIONS_MAX && duration &&
+                      duration != 0xffffffff;
+    uint64_t samples = 0;
+
+    if (part)
+        entries = ARRAYLEN(buf);
+    while (entries)
+    {
+        uint32_t i, n = MIN(entries, ARRAYLEN(buf));
+
+        if (read(fd, buf, n * sizeof(buf[0])) != (ssize_t)(n * sizeof(buf[0])))
+            break;
+        entries -= n;
+        for (i = 0; i < n; i++)
+        {
+            uint32_t l = betoh32(buf[i][1]);
+
+            /* as below */
+            if (id3->codectype == AFMT_MP4_AAC_HE && l <= 1024)
+            {
+                l *= 2;
+                id3->needs_upsampling_correction = true;
+            }
+            samples += (uint64_t)betoh32(buf[i][0]) * l;
+        }
+    }
+    if (part)
+        samples = (uint64_t)duration *
+                  (id3->needs_upsampling_correction ? 2 : 1);
+    id3->samples = samples;
+}
 #endif
 
 static bool read_mp4_container(int fd, struct mp3entry* id3,
@@ -794,6 +840,13 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
                     tracks->movie_timescale = timescale;
                 else
                     tracks->timescale = timescale;
+#ifdef HAVE_MP4_LONG_FILES
+                if (type == MP4_mdhd)
+                    tracks->track_duration = !version ?
+                        read_uint32be_at(fd, end - size + 16) :
+                        size < 32 || read_uint32be_at(fd, end - size + 24) ?
+                        0 : read_uint32be_at(fd, end - size + 28);
+#endif
             }
             break;
 #endif
@@ -890,6 +943,10 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
                 else if (entries > (size - 8) / 8)
                     entries = (size - 8) / 8;
 
+#ifdef HAVE_MP4_LONG_FILES
+                read_mp4_durations(fd, id3, entries, tracks->track_duration);
+                entries = 0;
+#endif
                 for (i = 0; i < entries; i++)
                 {
                     uint32_t n;

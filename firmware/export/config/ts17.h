@@ -63,6 +63,8 @@
 /* metadata/mp4.c, libm4a: play fragmented MP4 (DASH and HLS downloads),
  * whose frame tables are spread through the file */
 #define HAVE_MP4_FRAGMENTS
+/* the same: an audiobook opens without its tables being read through */
+#define HAVE_MP4_LONG_FILES
 /* fat.c: a seek takes the disk cache once for each sector of the FAT */
 #define HAVE_FAT_CHAIN_RUNS
 #define HAVE_PLUGIN_REPAIRS     /* faults of the common plugins */

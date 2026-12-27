@@ -337,6 +337,8 @@
 /* metadata/mp4.c, libm4a: play fragmented MP4 (DASH and HLS downloads),
  * whose frame tables are spread through the file */
 #define HAVE_MP4_FRAGMENTS
+/* the same: an audiobook opens without its tables being read through */
+#define HAVE_MP4_LONG_FILES
 /* libtremor/sharedbook.c: codebook setup in the arena (1.5 KB of the Vorbis
  * heap): from XIP flash it took ~1.7 s of every Vorbis start */
 #define VORBIS_BOOK_INIT_ICODE
