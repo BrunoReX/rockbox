@@ -715,7 +715,8 @@ void hci_repage_timer(void)
     if (bt->repages >= REPAGE_STOP)
         return;
     if (bt->link.state == LINK_NONE && bt->scan == SCAN_IDLE) {
-        logf("bt: link lost: paging again (%u)", ++bt->repages);
+        bt->repages++;
+        logf("bt: link lost: paging again (%u)", bt->repages);
         hci_connect(&bt->lost_addr);
     }
     bt_timer(T_REPAGE, REPAGE_PERIOD);
