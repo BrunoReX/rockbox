@@ -431,8 +431,15 @@ add_handle(unsigned int flags, size_t data_size, const char *path,
         ringbuf_add_cross_full(widx, shift + len, ridx) :
         ringbuf_add_cross_empty(widx, shift + len, ridx);
 
+#ifdef BUFFERING_RESERVES_ALIGN_PAD
+    /* bufopen() moves the data up by as much as this to align it */
+    const size_t least_data = STORAGE_PAD(0);
+#else
+    const size_t least_data = 0;
+#endif
+
     if (overlap > 0 &&
-        ((flags & H_ALLOCALL) || (size_t)overlap > data_size)) {
+        ((flags & H_ALLOCALL) || overlap + least_data > data_size)) {
         /* Not enough space for required allocations */
         return NULL;
     }

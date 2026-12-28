@@ -107,6 +107,10 @@
  * a 240x320 theme's fonts and images (~815 KB) left less than the ring, and
  * the next play panicked (EOM in audio_reset_buffer_noalloc). */
 #define TARGET_PCM_BUFFER_SIZE (22 * 8192)
+/* buffering.c: a song is only added where the bytes that align its data fit too.
+ * With less room its data began behind the first handle's start, and the file
+ * was read over every song in the buffer */
+#define BUFFERING_RESERVES_ALIGN_PAD
 /* MAD's largest decode frame is over 7 KiB, before its callers: the
  * default 9 KiB left ~1.3 KiB at a pcmbuf wait (the YP3 has 12 too). */
 #define TARGET_CODEC_STACK_SIZE (12 * 1024)

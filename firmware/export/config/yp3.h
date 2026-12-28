@@ -324,6 +324,10 @@
 /* playback.c: a song waiting for room keeps the codec it has buffered, it was
  * opened again at each try and the one before stayed open */
 #define BUFFERED_CODEC_ONCE
+/* buffering.c: a song is only added where the bytes that align its data fit too.
+ * With less room its data began behind the first handle's start, and the file
+ * was read over every song in the buffer */
+#define BUFFERING_RESERVES_ALIGN_PAD
 /* file.c: a read or write of exactly one whole sector that is in the file's
  * cache returns its size, not 0 (a 512 byte playlist opened empty) */
 #define FILE_CACHED_SECTOR_COUNTS
