@@ -142,8 +142,8 @@
 
 /* On the YP3 the 128x160 image sits at column 2, row 1 of the panel's
  * memory, so window coordinates are shifted by these. */
-#define COLUMN_OFFSET   (yp3_board_switch() ? 0u : 2u)
-#define ROW_OFFSET      (yp3_board_switch() ? 0u : 1u)
+#define COLUMN_OFFSET   (yp3_board_st7735() ? 0u : 2u)
+#define ROW_OFFSET      (yp3_board_st7735() ? 0u : 1u)
 
 /* Panel timing (Rockbox ticks). */
 #define PANEL_SLEEP_SETTLE (HZ * 12 / 100) /* 120 ms around sleep in/out */
@@ -406,6 +406,34 @@ static const struct command_data init_yp3a[] = {
     {DCS_MADCTL, 1, {0xc8}, 0},
 };
 
+/* The YP3-A2's (F-0325): RGB order and inversion on, unlike the two above */
+static const struct command_data init_yp3a2[] = {
+    {DCS_SLEEP_OUT, 0, {0}, 120},
+    {0xb1, 3, {0x05, 0x3c, 0x3c}, 0},
+    {0xb2, 3, {0x05, 0x3c, 0x3c}, 0},
+    {0xb3, 6, {0x05, 0x3c, 0x3c, 0x05, 0x3c, 0x3c}, 0},
+    {0xb4, 1, {0x03}, 0},
+    {0xc0, 3, {0xa4, 0x04, 0x84}, 0},
+    {0xc1, 1, {0xc4}, 0},
+    {0xc2, 2, {0x0d, 0x00}, 0},
+    {0xc3, 2, {0x8d, 0x2a}, 0},
+    {0xc4, 2, {0x8d, 0xee}, 0},
+    {0xc5, 1, {0x04}, 0},
+    {0xe0, 16, {0x07,0x18,0x0c,0x17,0x3b,0x35,0x2b,0x2e,
+                0x2b,0x29,0x2f,0x39,0x00,0x02,0x00,0x10}, 0},
+    {0xe1, 16, {0x05,0x15,0x0e,0x19,0x39,0x33,0x2d,0x30,
+                0x2e,0x29,0x32,0x3e,0x00,0x01,0x05,0x10}, 0},
+    {DCS_COLUMN_SET, 4, {0x00, 0x00, 0x00, LCD_WIDTH - 1}, 0},
+    {DCS_ROW_SET, 4, {0x00, 0x00, 0x00, LCD_HEIGHT - 1}, 0},
+    {DCS_TEAR_ON, 1, {0x00}, 0},
+    {DCS_PIXEL_FORMAT, 1, {0x05}, 0},
+    {DCS_MADCTL, 1, {0xc0}, 0},
+    {DCS_INVERT_ON, 0, {0}, 0},
+    {DCS_DISPLAY_ON, 0, {0}, 0},
+    {DCS_MEMORY_WRITE, 0, {0}, 0},
+    {DCS_MADCTL, 1, {0xc0}, 0},
+};
+
 /* Progress of the tail reordering in lcd_command()/lcd_data(). */
 enum {
     TAIL_PENDING = 0,   /* TEAR_ON not seen yet */
@@ -595,15 +623,18 @@ static int panel_restart(struct cold_ctx *c)
 {
     /* Panel reset pulse (low = reset): high 10, low 10, high 50 ms (the
      * YP3-A 120 ms), then the init. */
-    yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, true);
+    const uint32_t reset = yp3_board() == YP3_BOARD_YP3A2 ?
+        PIN_LCD_RESET_YP3A2 : PIN_LCD_RESET;
+    yp3_pin_write(PIN_OWNER_LCD, reset, true);
     if (delay_units(10)) return 1;
-    yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, false);
+    yp3_pin_write(PIN_OWNER_LCD, reset, false);
     if (delay_units(10)) return 1;
-    yp3_pin_write(PIN_OWNER_LCD, PIN_LCD_RESET, true);
+    yp3_pin_write(PIN_OWNER_LCD, reset, true);
     if (delay_units(yp3_board() == YP3_BOARD_YP3A ? 120 : 50)) return 1;
 
     if (yp3_board() == YP3_BOARD_YP3A) return send_table(TABLE(init_yp3a));
     if (yp3_board() == YP3_BOARD_YP3S) return send_table(TABLE(init_yp3s));
+    if (yp3_board() == YP3_BOARD_YP3A2) return send_table(TABLE(init_yp3a2));
     if (panel_init(c)) return 1;
     /* Final standalone 36=c0 orientation. */
     if (lcd_command_raw(DCS_MADCTL) || lcd_data_raw(MADCTL_FINAL)) return 1;
@@ -653,6 +684,8 @@ static const struct stock_firm {
     { 0x17b6f8u, YP3_BOARD_YP3V },
     { 0x192868u, YP3_BOARD_YP3C },     /* rockbox issue 60's (F-0317) */
     { 0x194b40u, YP3_BOARD_YP3C, true },   /* a second YP3-C stock build */
+    { 0x1cb8c0u, YP3_BOARD_YP3A2, true },   /* rockbox issue 65's (F-0324): its
+                                            * stock charges at 200 */
 };
 
 /* Then, for a table not listed, the boot loader's header word at flash 0x1c
@@ -694,6 +727,7 @@ static const struct { char id[16]; enum yp3_board board; } flag_ids[] = {
     { "yp3-a", YP3_BOARD_YP3A },
     { "yp3-v", YP3_BOARD_YP3V },
     { "yp3-c", YP3_BOARD_YP3C },
+    { "yp3-a2", YP3_BOARD_YP3A2 },
 };
 
 static uint32_t le32(const uint8_t *p)
@@ -855,7 +889,7 @@ static int detect_board(struct cold_ctx *c, bool *started)
     }
 #ifdef YP3_DEV
     static const char *const names[] = { "YP3", "YP3-S", "YP3-A", "YP3-V",
-                                        "YP3-C" };
+                                        "YP3-C", "YP3-A2" };
     dev_log("board: %s (%s, how %u, %s by stock, stock firmware %06lx, boot "
             "header %03lx, key ladder %03lx, TE edges %u)", names[yp3_board_id],
             flash_flag ? "flag" : "no flag", flash_how,
@@ -883,6 +917,10 @@ static int cold_start(void)
     yp3_pin_config(PIN_OWNER_KEYS, PIN_KEY_LADDER);
     for (unsigned i = 0; i < sizeof lcd_pins / sizeof lcd_pins[0]; ++i)
         yp3_pin_config(PIN_OWNER_LCD, lcd_pins[i]);
+    if (yp3_board() == YP3_BOARD_YP3A2) {
+        yp3_pin_config(PIN_OWNER_LCD, PIN_LCD_LOW_YP3A2);
+        yp3_pin_config(PIN_OWNER_LCD, PIN_LCD_RESET_YP3A2);
+    }
 
     if (!sl6801_clock_gate_enable(CLK_GATE_ID_LCD)) return 1;
     /* Enable source 8 (96 MHz), select it for selector 0x3f, divide by 6
@@ -971,7 +1009,7 @@ static long lcd_slept_tick;
  * 1/2), then `fe ff`; the switch boards' panels take it plainly. */
 static int panel_page_command(uint8_t command)
 {
-    if (yp3_board_switch())
+    if (yp3_board_st7735())
         return push_command(command);
     return push_command(GC_INTER_REG_EN1) || push_command(GC_INTER_REG_EN2) ||
            push_command(command) ||

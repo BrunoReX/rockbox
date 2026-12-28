@@ -10,7 +10,12 @@
  *    Vol+, Vol-, Up and the centre key on the key ladder, Down, Left and
  *    Right on a second ladder (ADC channel 0, GPIO1.30, the others'
  *    amplifier enable); its amplifier enable on GPIO1.6.
- * One image runs on all four: the panel driver detects the board before
+ *  - YP3-A2 (rockbox issue 65): a YP3-A from outside, but another board. The
+ *    panel's reset is on GPIO1.4, with GPIO1.10 held low, its init list and
+ *    its key ladder are its own (F-0324 to F-0326). No unit has run Rockbox
+ *    yet. Only the flash names it: the installer's flag or its stock build,
+ *    never a measurement.
+ * One image runs on all of them: the panel driver detects the board before
  * its first start (lcd-yp3.c), before anything else asks. -DYP3_VARIANT_S or
  * -DYP3_VARIANT_A fixes the board at build time instead (bring-up), and
  * keeps only that board's code and tables. */
@@ -26,6 +31,7 @@ enum yp3_board {
     YP3_BOARD_YP3A,
     YP3_BOARD_YP3V,
     YP3_BOARD_YP3C,
+    YP3_BOARD_YP3A2,
 };
 
 /* yp3_board_is_known(): whether a known stock build names the board (not
@@ -90,10 +96,17 @@ void yp3_board_info(struct yp3_board_info *info);
 /* The charge current the board gets, mA (power-yp3.c). */
 unsigned yp3_charge_current_ma(void);
 
-/* The two power-switch boards (ST7735-type panel, four-way key ladder). */
+/* The YP3-S and YP3-A (panels in BGR order, inversion off) */
 static inline int yp3_board_switch(void)
 {
     return yp3_board() == YP3_BOARD_YP3S || yp3_board() == YP3_BOARD_YP3A;
+}
+
+/* An ST7735-type panel, not the YP3's GC9106: its image starts at column 0,
+ * row 0, and it sleeps on the plain commands. */
+static inline bool yp3_board_st7735(void)
+{
+    return yp3_board_switch() || yp3_board() == YP3_BOARD_YP3A2;
 }
 
 #endif

@@ -73,6 +73,15 @@ static const struct ladder_band ladder_yp3c[] = {
     {0x250, BUTTON_POWER}, {0x380, 0}, {0x700, BUTTON_VOL_UP},
     {0x900, BUTTON_VOL_DOWN}, {0xb90, BUTTON_LEFT}, {0xe00, BUTTON_RIGHT},
 };
+/* YP3-A2, stock firmware's bands (F-0326) but for Up's end, 0xa50 there,
+ * 57 counts above its level (measured: Right 0x053, Left 0x3fa, Up 0xa17,
+ * Down 0xbeb, idle 0xfff). Up+Left (Home) is split off Left's band: about
+ * 0x378 by the levels, not measured; on the YP3-A the same sum was up to 34
+ * counts low. */
+static const struct ladder_band ladder_yp3a2[] = {
+    {0x200, BUTTON_RIGHT}, {0x300, BUTTON_LEFT}, {0x3b8, BUTTON_UP | BUTTON_LEFT},
+    {0x5a0, BUTTON_LEFT}, {0xb00, BUTTON_UP}, {0xd00, BUTTON_DOWN},
+};
 
 /* Left/Right on GPIO3.12 (YP3 only): */
 #define GPIO_LR_NONE      0x00u
@@ -136,6 +145,7 @@ KEYS_ICODE static uint32_t ladder_decode(uint32_t raw)
                ladder_band_buttons(REG(ADC_KEY2_SAMPLE) & 0xfffu,
                                    LADDER(ladder_yp3v_ch0));
     case YP3_BOARD_YP3C: return ladder_band_buttons(raw, LADDER(ladder_yp3c));
+    case YP3_BOARD_YP3A2: return ladder_band_buttons(raw, LADDER(ladder_yp3a2));
     default:             return ladder_band_buttons(raw, LADDER(ladder_yp3));
     }
 }
