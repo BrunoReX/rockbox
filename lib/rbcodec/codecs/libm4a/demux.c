@@ -65,6 +65,7 @@ typedef struct
 #endif
 #ifdef HAVE_MP4_LONG_FILES
     uint32_t duration;                  /* the same, 0 if not known */
+    uint32_t audio_duration;            /* of the track played */
 #endif
 } qtmovie_t;
 
@@ -1252,9 +1253,9 @@ static void even_durations(qtmovie_t *qtmovie)
 {
     demux_res_t *res = qtmovie->res;
     const uint32_t nframes = res->num_sample_byte_sizes;
-    const uint32_t each = (qtmovie->duration + nframes / 2) / nframes;
+    const uint32_t each = (qtmovie->audio_duration + nframes / 2) / nframes;
 
-    if (!each || qtmovie->duration > 0xffffffff - nframes)
+    if (!each || qtmovie->audio_duration > 0xffffffff - nframes)
         return;
     res->time_to_sample = malloc(sizeof(*res->time_to_sample));
     if (!res->time_to_sample)
@@ -1658,6 +1659,10 @@ static bool read_chunk_minf(qtmovie_t *qtmovie, size_t chunk_len)
 #ifdef HAVE_MP4_FRAGMENTS
     qtmovie->res->frag.track_id = qtmovie->track_id;
     qtmovie->res->frag.timescale = qtmovie->timescale;
+#endif
+#ifdef HAVE_MP4_LONG_FILES
+    /* the mdhd of a track after this one, of chapters for one, has its own */
+    qtmovie->audio_duration = qtmovie->duration;
 #endif
 
     while (size_remaining)
