@@ -16,6 +16,12 @@ on:
     paths-ignore: ['.github/ISSUE_TEMPLATE/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch to build'
+        required: true
+        default: 'master'
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,7 +37,7 @@ env:
   # What is not built from source: the staged themes (the YP3's and the
   # TS17's) and RockGPT's models (release.sh, YP3_ASSETS), a release asset
   # of this repository
-  YP3_ASSETS: ${{ github.server_url }}/${{ github.repository }}/releases/download/yp3-assets-3/yp3-assets-3.tar.xz
+  YP3_ASSETS: https://github.com/jaydens-tasty-slop/rockbox/releases/download/yp3-assets-3/yp3-assets-3.tar.xz
   YP3_ASSETS_SHA256: 754769b1e55ab2464cfb5ac922581f63dc90a964a6338b7b17585fefb325723d
 
 jobs:
@@ -41,12 +47,14 @@ jobs:
       # still needs them all
       fail-fast: false
       matrix:
-        player: [yp3, ts17]
+        player: [yp3]
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref }}
       - uses: actions/checkout@v7
         with:
           repository: jaydens-tasty-slop/rockslop
@@ -93,7 +101,7 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
