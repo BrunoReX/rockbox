@@ -11,11 +11,13 @@
 name: release
 
 on:
-  push:
-    branches: [master]
-    paths-ignore: ['.github/ISSUE_TEMPLATE/**']
-  pull_request:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch to build'
+        required: true
+        default: 'master'
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,22 +33,18 @@ env:
   # What is not built from source: the staged themes (the YP3's and the
   # TS17's) and RockGPT's models (release.sh, YP3_ASSETS), a release asset
   # of this repository
-  YP3_ASSETS: ${{ github.server_url }}/${{ github.repository }}/releases/download/yp3-assets-3/yp3-assets-3.tar.xz
+  YP3_ASSETS: https://github.com/jaydens-tasty-slop/rockbox/releases/download/yp3-assets-3/yp3-assets-3.tar.xz
   YP3_ASSETS_SHA256: 754769b1e55ab2464cfb5ac922581f63dc90a964a6338b7b17585fefb325723d
 
 jobs:
   build:
-    strategy:
-      # every player's build runs to the end, for its log; the release
-      # still needs them all
-      fail-fast: false
-      matrix:
-        player: [yp3, ts17]
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref }}
       - uses: actions/checkout@v7
         with:
           repository: jaydens-tasty-slop/rockslop
@@ -74,26 +72,26 @@ jobs:
       - name: Build
         env:
           MKPKG: rockslop/packaging/mkpkg.py
-          PLAYER: ${{ matrix.player }}
+          PLAYER: yp3
           VERSION: ${{ steps.version.outputs.version }}
         run: YP3_CACHE=$HOME/.cache/yp3 tools/yp3/release.sh "$VERSION" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v7
         with:
-          name: rockbox-${{ matrix.player }}-${{ steps.version.outputs.version }}
+          name: rockbox-yp3-${{ steps.version.outputs.version }}
           path: |
-            ${{ runner.temp }}/out/rockbox-${{ matrix.player }}-*.tar.xz
-            ${{ runner.temp }}/out/rockbox-${{ matrix.player }}-*.tar.xz.sha256
+            ${{ runner.temp }}/out/rockbox-yp3-*.tar.xz
+            ${{ runner.temp }}/out/rockbox-yp3-*.tar.xz.sha256
           if-no-files-found: error
           compression-level: 0
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: build-log-${{ matrix.player }}
+          name: build-log-yp3
           path: ${{ runner.temp }}/out/build.log
           if-no-files-found: ignore
 
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
