@@ -276,9 +276,6 @@ static void target_rx(struct l2cap_chan *c, const uint8_t *p, size_t len)
         }
         break;
     case OP_PASSTHROUGH:
-        if (ctype == CTYPE_CONTROL && len >= AVC_OPERANDS + PT_OPERANDS &&
-            passthrough(p[AVC_OPERANDS]))
-            rsp = RSP_ACCEPTED;
         break;
     case OP_VENDOR:
         if (len >= VD_PARAMS && p[AVC_OPERANDS] == BT_SIG_COMPANY >> 16 &&
