@@ -38,12 +38,6 @@ env:
 
 jobs:
   build:
-    strategy:
-      # every player's build runs to the end, for its log; the release
-      # still needs them all
-      fail-fast: false
-      matrix:
-        player: [yp3]
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -78,21 +72,21 @@ jobs:
       - name: Build
         env:
           MKPKG: rockslop/packaging/mkpkg.py
-          PLAYER: ${{ matrix.player }}
+          PLAYER: yp3
           VERSION: ${{ steps.version.outputs.version }}
         run: YP3_CACHE=$HOME/.cache/yp3 tools/yp3/release.sh "$VERSION" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v7
         with:
-          name: rockbox-${{ matrix.player }}-${{ steps.version.outputs.version }}
+          name: rockbox-yp3-${{ steps.version.outputs.version }}
           path: |
-            ${{ runner.temp }}/out/rockbox-${{ matrix.player }}-*.tar.xz
-            ${{ runner.temp }}/out/rockbox-${{ matrix.player }}-*.tar.xz.sha256
+            ${{ runner.temp }}/out/rockbox-yp3-*.tar.xz
+            ${{ runner.temp }}/out/rockbox-yp3-*.tar.xz.sha256
           if-no-files-found: error
           compression-level: 0
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: build-log-${{ matrix.player }}
+          name: build-log-yp3
           path: ${{ runner.temp }}/out/build.log
           if-no-files-found: ignore
 
